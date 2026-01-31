@@ -1,6 +1,7 @@
 #include <Arduino.h>
 
-#define DOT 500
+#define BUFFER_SIZE 256
+#define DOT 132 
 #define DASH 3 * DOT
 #define LED 13
 
@@ -91,6 +92,8 @@ void blink_phrase(String p) {
 }
 
 String clean_phrase(String phrase) {
+
+  phrase.trim();
   String cleaned = "";
   for (int i = 0; i < phrase.length(); i++) {
     if (isAlphaNumeric(phrase[i]) || phrase[i] == ' ') {
@@ -107,29 +110,70 @@ void setup() {
   Serial.begin(9600);
   while (!Serial) {
   };
+
+
 }
 
 void loop() {
-
+  
+  String phrase = "";
+  char buffer[BUFFER_SIZE];
+  char c = 0;
+  int index = 0;
+  
   while (1) {
-
-    digitalWrite(LED, 0);
-    delay(50);
-
-    String temp = "";
-    String phrase = "";
     
-    if (Serial.available()) {
-      String phrase = Serial.readStringUntil('\n');
-      Serial.println(phrase);
-      if (phrase == "\x03") {
-        Serial.println("Received <C-c> sentinel. Exiting now.");
-        exit(0);
-      }
+    digitalWrite(LED, 0); // Ensure LED is off
+    
+    Serial.readString(); // Clear residual input
+    Serial.println("Enter phrase to morse. Submit with <Enter>, exit with <Ctrl-Z>): ");
 
-      phrase.trim();
-      phrase = clean_phrase(phrase);
-      blink_phrase(phrase);
+    while (1) {
+      if (Serial.available()) {
+        c = Serial.read();
+        
+        // Check for Ctrl-Z
+        if (c == 0x1A) {  // Ctrl-Z
+          Serial.println("\nReceived <Ctrl-Z> sentinel. Exiting now.");
+          Serial.flush(); // Give time for message to be sent
+          exit(0);
+        }
+
+        // Check for newline or carriage return
+        if (c == '\n' || c == '\r') {
+          break;
+        }
+
+        // Store character in buffer if there's space
+        if (index < BUFFER_SIZE - 1) {
+          buffer[index++] = c;
+        } else {
+          Serial.println("Input exceeded buffer size. Truncating input.");
+          Serial.flush(); // Give time for message to be sent
+          break;
+        }
+      }
     }
+
+    // Null-terminate the string
+    buffer[index] = '\0';
+    phrase = String(buffer);
+
+    // If phrase is empty, prompt again
+    if (phrase.length() == 0) {
+      continue;
+    }
+
+    // Clean and blink the phrase
+    phrase = clean_phrase(phrase);
+    blink_phrase(phrase);
+    Serial.println("\nDone blinking phrase.\n");
+
+    // Reset for next input
+    phrase = "";
+    index = 0;
+    memset(buffer, 0, BUFFER_SIZE); 
+
+    Serial.flush(); // Ensure all output is sent before next prompt
   }
 }
